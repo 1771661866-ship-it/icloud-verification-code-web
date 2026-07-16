@@ -1,0 +1,13 @@
+[Unit]
+Description=每周清理 iCloud 临时代码和新登录通知
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/icloud-mail-web
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ubuntu/icloud-mail-web/.venv/bin/python /home/ubuntu/icloud-mail-web/cleanup_ephemeral_mail.py --apply --keep-hours 24 --audit-dir /home/ubuntu/icloud-mail-web-backups/mail-cleanup
+TimeoutStartSec=15min
+Nice=10

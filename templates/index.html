@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>验证码收件台</title>
+  <link rel="stylesheet" href="/static/app.css?v=20260711-hme1">
+</head>
+<body>
+  <svg class="liquid-filter" aria-hidden="true">
+    <filter
+      id="liquid-glass-distortion"
+      x="0%"
+      y="0%"
+      width="100%"
+      height="100%"
+      filterUnits="objectBoundingBox"
+    >
+      <feTurbulence
+        type="fractalNoise"
+        baseFrequency="0.001 0.006"
+        numOctaves="1"
+        seed="17"
+        result="turbulence"
+      />
+      <feComponentTransfer in="turbulence" result="mapped">
+        <feFuncR type="gamma" amplitude="1" exponent="10" offset="0.5" />
+        <feFuncG type="gamma" amplitude="0" exponent="1" offset="0" />
+        <feFuncB type="gamma" amplitude="0" exponent="1" offset="0.5" />
+      </feComponentTransfer>
+      <feGaussianBlur in="mapped" stdDeviation="3" result="softMap" />
+      <feSpecularLighting
+        in="softMap"
+        surfaceScale="5"
+        specularConstant="1"
+        specularExponent="92"
+        lighting-color="#ffffff"
+        result="specLight"
+      >
+        <fePointLight x="-180" y="-220" z="320" />
+      </feSpecularLighting>
+      <feComposite
+        in="specLight"
+        operator="arithmetic"
+        k1="0"
+        k2="1"
+        k3="1"
+        k4="0"
+        result="litImage"
+      />
+      <feDisplacementMap
+        in="SourceGraphic"
+        in2="softMap"
+        scale="90"
+        xChannelSelector="R"
+        yChannelSelector="G"
+      />
+    </filter>
+  </svg>
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">iCloud 隐私邮箱</p>
+        <h1>验证码收件台</h1>
+        <p class="sub">输入目标地址后显示验证码、邮件列表和正文。</p>
+      </div>
+      <div class="hero-actions">
+        <button class="admin-entry" id="openAdmin" type="button">管理员</button>
+        <div class="status" id="status">等待输入</div>
+      </div>
+    </section>
+
+    <form class="query" id="receiveForm">
+      <label for="mailbox">指定隐私邮箱</label>
+      <input id="mailbox" name="mailbox" type="text" autocomplete="off" placeholder="name@example.com=查询Key" required>
+      <button id="receiveButton" type="submit">收取邮件</button>
+      <button class="secondary" id="clearButton" type="button">清空</button>
+    </form>
+
+    <section class="code-panel" id="codePanel">
+      <span class="glass-texture" aria-hidden="true"></span>
+      <span class="label">识别验证码</span>
+      <button class="code muted" id="copyCode" type="button" disabled>未识别</button>
+      <span class="hint" id="copyHint">收取邮件后自动识别验证码</span>
+    </section>
+
+    <section class="workspace">
+      <section class="mail-list">
+        <h2>收件结果</h2>
+        <div id="mailList" class="empty">暂无邮件</div>
+      </section>
+
+      <section class="mail-card">
+        <div class="mail-heading">
+          <div class="mail-title-row">
+            <h2 id="mailTitle">邮件详情</h2>
+            <div class="mail-actions">
+              <div class="view-switch" aria-label="邮件显示模式">
+                <button class="view-toggle is-active" id="textViewButton" type="button" disabled>文本</button>
+                <button class="view-toggle" id="htmlViewButton" type="button" disabled>HTML 原文</button>
+              </div>
+              <button class="translate-toggle" id="translateButton" type="button" disabled>翻译</button>
+            </div>
+          </div>
+          <p id="mailMeta">选择一封邮件查看发件人、时间和正文。</p>
+        </div>
+        <pre id="mailBody"></pre>
+        <iframe id="htmlPreview" class="html-preview" title="HTML 原文预览" sandbox="allow-same-origin" hidden></iframe>
+      </section>
+    </section>
+  </main>
+
+  <section class="admin-modal" id="adminModal" hidden>
+    <button class="admin-backdrop" id="closeAdminBackdrop" type="button" aria-label="关闭管理员面板"></button>
+    <div class="admin-dialog admin-console-dialog" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+      <header class="admin-console-header">
+        <div>
+          <p class="eyebrow">管理员控制台</p>
+          <h2 id="adminTitle">邮件与凭证</h2>
+        </div>
+        <div class="admin-header-actions">
+          <button class="admin-logout" id="adminLogout" type="button" hidden>退出</button>
+          <button class="admin-close" id="closeAdmin" type="button" aria-label="关闭">×</button>
+        </div>
+      </header>
+
+      <section class="admin-login-view" id="adminLoginView">
+        <div class="admin-key-copy admin-key-landing-copy">
+          <p class="admin-kicker">访问凭证</p>
+          <h3>隐私邮箱 Key 管理</h3>
+          <p>验证管理员身份后，可为新邮箱生成 Key，也可重置已有邮箱的 Key。</p>
+        </div>
+
+        <div class="admin-key-form admin-key-unified-form">
+          <div class="admin-key-form-fields">
+            <label class="admin-field admin-login-field">
+              <span>管理员密码</span>
+              <input id="adminPassword" type="password" autocomplete="current-password" placeholder="输入管理员密码">
+            </label>
+            <p class="admin-message" id="adminLoginMessage">主管理员可查看全部邮件；Key 管理密码仅可生成或重置 Key。</p>
+
+            <label class="admin-field">
+              <span>隐私邮箱</span>
+              <input id="adminMailbox" type="text" autocomplete="off" placeholder="name@example.com">
+            </label>
+
+            <div class="admin-buttons">
+              <button id="generateKey" type="button">生成</button>
+              <button class="danger-soft" id="resetKey" type="button">重置</button>
+            </div>
+
+            <label class="admin-field">
+              <span>输出</span>
+              <div class="admin-output-row">
+                <input id="adminOutput" type="text" readonly placeholder="生成后显示：邮箱=Key">
+                <button id="copyAdminOutput" type="button">复制</button>
+              </div>
+            </label>
+
+            <p class="admin-message" id="adminMessage">输入主管理员或 Key 管理密码后可生成、重置 Key。</p>
+          </div>
+          <button class="admin-primary" id="adminLoginButton" type="button">进入全部邮件</button>
+        </div>
+      </section>
+
+      <section class="admin-console-view" id="adminConsoleView" hidden>
+        <nav class="admin-tabbar" aria-label="管理员功能">
+          <button class="admin-tab is-active" id="adminMailTab" type="button" data-admin-tab="mail">全部邮件</button>
+          <button class="admin-tab" id="adminKeyTab" type="button" data-admin-tab="key">Key 管理</button>
+          <button class="admin-tab" id="adminHmeTab" type="button" data-admin-tab="hme">隐私邮箱</button>
+          <span class="admin-session-note" id="adminSessionNote">管理员会话已验证</span>
+        </nav>
+
+        <section class="admin-tab-panel admin-mail-panel" id="adminMailPanel">
+          <div class="admin-mail-layout">
+            <aside class="admin-account-rail">
+              <div class="admin-pane-heading">
+                <span>邮箱</span>
+                <small>INBOX</small>
+              </div>
+              <button class="admin-account-item is-active" type="button" data-account="all">
+                <span>全部邮件</span>
+                <strong id="adminAllCount">—</strong>
+              </button>
+              <div id="adminAccountList"></div>
+              <p class="admin-account-note">两个账号独立连接，邮件按时间合并显示。</p>
+            </aside>
+
+            <section class="admin-message-pane">
+              <div class="admin-pane-heading admin-list-heading">
+                <div>
+                  <span id="adminMailboxTitle">全部邮件</span>
+                  <small id="adminMailCount">正在载入</small>
+                </div>
+                <button class="admin-compact-button" id="adminMailRefresh" type="button">刷新</button>
+              </div>
+              <label class="admin-search-field">
+                <span class="sr-only">搜索邮件</span>
+                <input id="adminMailSearch" type="search" autocomplete="off" placeholder="搜索发件人、主题或收件人">
+              </label>
+              <div class="admin-mail-items" id="adminMailItems">
+                <p class="admin-empty-state">登录后载入邮件。</p>
+              </div>
+              <footer class="admin-pagination">
+                <button id="adminPrevPage" type="button" disabled>上一页</button>
+                <span id="adminPageLabel">第 1 / 1 页</span>
+                <button id="adminNextPage" type="button" disabled>下一页</button>
+              </footer>
+            </section>
+
+            <section class="admin-preview-pane">
+              <header class="admin-preview-header">
+                <div>
+                  <h3 id="adminMailTitle">选择一封邮件</h3>
+                  <p id="adminMailMeta">邮件正文会显示在这里。</p>
+                </div>
+                <div class="admin-preview-actions">
+                  <div class="view-switch" aria-label="管理员邮件显示模式">
+                    <button class="view-toggle" id="adminTextView" type="button" disabled>文本</button>
+                    <button class="view-toggle is-active" id="adminHtmlView" type="button" disabled>HTML 原文</button>
+                  </div>
+                  <button class="translate-toggle" id="adminTranslate" type="button" disabled>翻译</button>
+                  <button class="admin-code-copy" id="adminCopyCode" type="button" disabled>无验证码</button>
+                </div>
+              </header>
+              <div class="admin-mail-credentials" id="adminMailCredentials" hidden>
+                <div class="admin-credential-item">
+                  <span>邮箱 ID</span>
+                  <button class="admin-credential-copy" id="adminCopyRecipientMailbox" type="button" disabled>
+                    <code id="adminRecipientMailbox">未识别</code>
+                    <small>复制</small>
+                  </button>
+                </div>
+                <div class="admin-credential-item">
+                  <span>查询 Key</span>
+                  <button class="admin-credential-copy" id="adminCopyAccessKey" type="button" disabled>
+                    <code id="adminAccessKey">未绑定</code>
+                    <small id="adminAccessKeyStatus">不可复制</small>
+                  </button>
+                </div>
+              </div>
+              <div class="admin-preview-empty" id="adminPreviewEmpty">
+                <strong>邮件预览</strong>
+                <span>从中间列表选择邮件，完整正文按需读取。</span>
+              </div>
+              <pre class="admin-mail-body" id="adminMailBody" hidden></pre>
+              <iframe id="adminHtmlPreview" class="admin-html-preview" title="管理员 HTML 邮件预览" sandbox="allow-same-origin" hidden></iframe>
+            </section>
+          </div>
+        </section>
+
+        <section class="admin-tab-panel admin-hme-panel" id="adminHmePanel" hidden>
+          <aside class="admin-hme-profile-rail">
+            <div class="admin-pane-heading">
+              <span>创建账户</span>
+              <small>HME</small>
+            </div>
+            <div class="admin-hme-profile-list" id="adminHmeProfiles">
+              <p class="admin-empty-state">正在读取账号配置。</p>
+            </div>
+            <p class="admin-account-note">两个账号使用独立网页会话，创建结果不会混用。</p>
+          </aside>
+
+          <div class="admin-hme-workspace">
+            <header class="admin-hme-header">
+              <div>
+                <p class="admin-kicker">iCloud Hide My Email</p>
+                <h3 id="adminHmeProfileTitle">选择创建账户</h3>
+                <p id="adminHmeProfileAccount">会话只保存在服务端数据目录。</p>
+              </div>
+              <div class="admin-hme-session-summary">
+                <span class="admin-hme-status" id="adminHmeStatus">未导入</span>
+                <button class="admin-compact-button" id="adminHmeCheck" type="button" disabled>验证会话</button>
+              </div>
+            </header>
+
+            <div class="admin-hme-metrics" id="adminHmeMetrics" hidden>
+              <div>
+                <span>转发地址</span>
+                <strong id="adminHmeForwardTo">—</strong>
+              </div>
+              <div>
+                <span>已有隐私邮箱</span>
+                <strong id="adminHmeAliasCount">—</strong>
+              </div>
+            </div>
+
+            <div class="admin-hme-columns">
+              <section class="admin-hme-section">
+                <div class="admin-hme-section-heading">
+                  <span>01</span>
+                  <div>
+                    <h4>导入网页会话</h4>
+                    <p>粘贴当前账号 `/v2/hme/list` 请求的 cURL 或 HAR。</p>
+                  </div>
+                </div>
+                <label class="admin-field admin-hme-session-field">
+                  <span>HME Session</span>
+                  <textarea id="adminHmeSessionText" rows="8" spellcheck="false" autocomplete="off" placeholder="粘贴 Copy as cURL 或 HAR JSON"></textarea>
+                </label>
+                <button class="admin-primary admin-hme-action" id="adminHmeImport" type="button">导入并验证</button>
+                <p class="admin-message" id="adminHmeSessionMessage">尚未导入网页会话。</p>
+              </section>
+
+              <section class="admin-hme-section admin-hme-create-section">
+                <div class="admin-hme-section-heading">
+                  <span>02</span>
+                  <div>
+                    <h4>创建隐私邮箱</h4>
+                    <p>创建成功后自动绑定当前 10 位查询 Key。</p>
+                  </div>
+                </div>
+                <label class="admin-field">
+                  <span>Apple 标签</span>
+                  <input id="adminHmeLabel" type="text" maxlength="128" autocomplete="off" value="验证码收件台">
+                </label>
+                <label class="admin-field">
+                  <span>备注</span>
+                  <input id="adminHmeNote" type="text" maxlength="500" autocomplete="off" placeholder="可留空">
+                </label>
+                <button class="admin-primary admin-hme-action" id="adminHmeCreate" type="button" disabled>创建隐私邮箱</button>
+                <label class="admin-field">
+                  <span>取件凭证</span>
+                  <div class="admin-output-row">
+                    <input id="adminHmeOutput" type="text" readonly placeholder="创建后显示：邮箱=Key">
+                    <button id="adminHmeCopy" type="button" disabled>复制</button>
+                  </div>
+                </label>
+                <p class="admin-message" id="adminHmeCreateMessage">请先导入并验证当前账号的网页会话。</p>
+              </section>
+            </div>
+          </div>
+        </section>
+
+      </section>
+
+    </div>
+  </section>
+
+  <section class="admin-modal" id="selfBindModal" hidden>
+    <button class="admin-backdrop" id="closeSelfBindBackdrop" type="button" aria-label="关闭首次绑定提示"></button>
+    <div class="admin-dialog self-bind-dialog" role="dialog" aria-modal="true" aria-labelledby="selfBindTitle">
+      <div class="admin-title-row">
+        <div>
+          <p class="eyebrow">首次绑定</p>
+          <h2 id="selfBindTitle">已生成查询 Key</h2>
+        </div>
+        <button class="admin-close" id="closeSelfBind" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <p class="bind-warning">请立即保存下面这一整串内容。后续取件必须输入“邮箱=Key”，Key 丢失后将无法自行取件，只能联系上家处理。</p>
+
+      <label class="admin-field">
+        <span>取件凭证</span>
+        <div class="admin-output-row">
+          <input id="selfBindOutput" type="text" readonly>
+          <button id="copySelfBindOutput" type="button">复制</button>
+        </div>
+      </label>
+
+      <div class="admin-buttons">
+        <button id="confirmSelfBind" type="button">我已保存</button>
+      </div>
+
+      <p class="admin-message" id="selfBindMessage">已自动填入输入框；保存后可再次点击收取邮件。</p>
+    </div>
+  </section>
+
+  <script>
+    const form = document.getElementById("receiveForm");
+    const mailboxInput = document.getElementById("mailbox");
+    const receiveButton = document.getElementById("receiveButton");
+    const clearButton = document.getElementById("clearButton");
+    const statusBox = document.getElementById("status");
+    const codeButton = document.getElementById("copyCode");
+    const copyHint = document.getElementById("copyHint");
+    const codePanel = document.getElementById("codePanel");
+    const mailList = document.getElementById("mailList");
+    const mailTitle = document.getElementById("mailTitle");
+    const mailMeta = document.getElementById("mailMeta");
+    const mailBody = document.getElementById("mailBody");
+    const htmlPreview = document.getElementById("htmlPreview");
+    const textViewButton = document.getElementById("textViewButton");
+    const htmlViewButton = document.getElementById("htmlViewButton");
+    const translateButton = document.getElementById("translateButton");
+    const selfBindModal = document.getElementById("selfBindModal");
+    const closeSelfBind = document.getElementById("closeSelfBind");
+    const closeSelfBindBackdrop = document.getElementById("closeSelfBindBackdrop");
+    const selfBindOutput = document.getElementById("selfBindOutput");
+    const copySelfBindOutput = document.getElementById("copySelfBindOutput");
+    const confirmSelfBind = document.getElementById("confirmSelfBind");
+    const selfBindMessage = document.getElementById("selfBindMessage");
+
+    let currentCode = "";
+    let currentMails = [];
+    let currentMail = null;
+    let currentView = "text";
+    let isTranslated = false;
+    let isTranslating = false;
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const mailbox = mailboxInput.value.trim();
+      if (!mailbox) return;
+
+      setBusy(true);
+      setStatus("正在收取");
+      setCode("");
+      setMailList([]);
+      setMailDetail(null);
+
+      try {
+        const response = await fetch("/api/receive", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({mailbox})
+        });
+        const payload = await readJsonResponse(response, "收取失败");
+        if (!payload.ok && payload.code === "mailbox_bound") {
+          showSelfBindPanel(payload);
+          setStatus("已绑定 Key");
+          return;
+        }
+        if (!payload.ok) {
+          throw new Error(payload.message || "收取失败");
+        }
+        currentMails = payload.mails || [];
+        setStatus(payload.message || "收取完成");
+        setCode(payload.code || "");
+        setMailList(currentMails);
+        setMailDetail(currentMails[0] || null);
+      } catch (error) {
+        setStatus(error.message || "收取失败");
+        setCode("");
+        setMailList([]);
+        setMailDetail({subject: "收取失败", body: error.message || "收取失败"});
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    clearButton.addEventListener("click", () => {
+      mailboxInput.value = "";
+      setStatus("等待输入");
+      setCode("");
+      setMailList([]);
+      setMailDetail(null);
+      mailboxInput.focus();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !selfBindModal.hidden) {
+        closeSelfBindPanel();
+      }
+    });
+
+    closeSelfBind.addEventListener("click", closeSelfBindPanel);
+    closeSelfBindBackdrop.addEventListener("click", closeSelfBindPanel);
+    confirmSelfBind.addEventListener("click", closeSelfBindPanel);
+    copySelfBindOutput.addEventListener("click", async () => {
+      if (!selfBindOutput.value) return;
+      try {
+        await navigator.clipboard.writeText(selfBindOutput.value);
+        selfBindMessage.textContent = "已复制。请确认你已经保存后再继续取件。";
+      } catch (error) {
+        selfBindOutput.select();
+        selfBindMessage.textContent = "自动复制失败，请手动复制保存。";
+      }
+    });
+
+    translateButton.addEventListener("click", async () => {
+      if (!currentMail || isTranslating) return;
+
+      if (isTranslated) {
+        isTranslated = false;
+        renderMailDetail(currentMail);
+        setStatus("已切回原文");
+        return;
+      }
+
+      if (currentView === "html") {
+        await translateHtmlMail(currentMail);
+        return;
+      }
+
+      if (currentMail.translated_body || currentMail.translated_subject) {
+        isTranslated = true;
+        renderMailDetail(currentMail);
+        setStatus("已显示中文翻译");
+        return;
+      }
+
+      isTranslating = true;
+      updateTranslateButton();
+      setStatus("正在翻译");
+      try {
+        const response = await fetch("/api/translate", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            subject: currentMail.subject || "",
+            body: currentMail.body || ""
+          })
+        });
+        const payload = await readJsonResponse(response, "翻译失败");
+        if (!payload.ok) {
+          throw new Error(payload.message || "翻译失败");
+        }
+        currentMail.translated_subject = payload.subject || currentMail.subject || "";
+        currentMail.translated_body = payload.body || currentMail.body || "";
+        isTranslated = true;
+        renderMailDetail(currentMail);
+        setStatus("已翻译为中文");
+      } catch (error) {
+        setStatus(error.message || "翻译失败");
+      } finally {
+        isTranslating = false;
+        updateTranslateButton();
+      }
+    });
+
+    textViewButton.addEventListener("click", () => {
+      if (!currentMail) return;
+      currentView = "text";
+      renderMailDetail(currentMail);
+      setStatus(isTranslated ? "已显示中文翻译" : "已显示文本原文");
+    });
+
+    htmlViewButton.addEventListener("click", () => {
+      if (!currentMail || !currentMail.html_body) return;
+      currentView = "html";
+      isTranslated = false;
+      renderMailDetail(currentMail);
+      setStatus("已显示 HTML 原文");
+    });
+
+    let copyResetTimer = null;
+    codePanel.addEventListener("click", async () => {
+      if (!currentCode) return;
+      try {
+        await navigator.clipboard.writeText(currentCode);
+        copyHint.textContent = "已复制";
+        setStatus("验证码已复制");
+      } catch (error) {
+        copyHint.textContent = "复制失败，请手动选择";
+        setStatus("复制失败");
+      }
+      clearTimeout(copyResetTimer);
+      copyResetTimer = setTimeout(() => {
+        copyHint.textContent = currentCode ? "点击卡片复制验证码" : "收取邮件后自动识别验证码";
+      }, 1800);
+    });
+
+    function setBusy(isBusy) {
+      receiveButton.disabled = isBusy;
+      receiveButton.textContent = isBusy ? "收取中..." : "收取邮件";
+    }
+
+    function showSelfBindPanel(payload) {
+      const credential = payload.credential || "";
+      selfBindOutput.value = credential;
+      mailboxInput.value = credential;
+      selfBindMessage.textContent = payload.message || "已自动绑定查询 Key，请保存后再取件。";
+      selfBindModal.hidden = false;
+      document.body.classList.add("has-modal");
+      setCode("");
+      setMailList([]);
+      setMailDetail({
+        subject: "已生成查询 Key",
+        body: [
+          "此邮箱首次使用，系统已自动绑定查询 Key。",
+          "",
+          "请保存：",
+          credential,
+          "",
+          "以后取件必须输入完整的 邮箱=Key。Key 丢失后无法自行取件，需要联系上家处理。"
+        ].join("\n")
+      });
+      setTimeout(() => selfBindOutput.select(), 0);
+    }
+
+    function closeSelfBindPanel() {
+      selfBindModal.hidden = true;
+      document.body.classList.remove("has-modal");
+    }
+
+    function parseMailboxOnly(value) {
+      return String(value || "").split("=", 1)[0].trim();
+    }
+
+    function setStatus(text) {
+      statusBox.textContent = text;
+    }
+
+    async function readJsonResponse(response, fallbackMessage) {
+      const contentType = (response.headers.get("content-type") || "").toLowerCase();
+      const text = await response.text();
+
+      if (!text.trim()) {
+        if (response.ok) return {};
+        throw new Error(buildHttpErrorMessage(response, fallbackMessage));
+      }
+
+      if (!contentType.includes("application/json")) {
+        throw new Error(buildNonJsonErrorMessage(response, fallbackMessage));
+      }
+
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        throw new Error(buildInvalidJsonMessage(response, fallbackMessage));
+      }
+    }
+
+    function buildHttpErrorMessage(response, fallbackMessage) {
+      if (response.status === 404) return "接口地址不存在，请刷新页面后重试。";
+      if (response.status === 429) return "请求过快，请稍后再试。";
+      if (response.status >= 500) return "服务暂时异常，请稍后重试。";
+      return fallbackMessage || "请求失败";
+    }
+
+    function buildNonJsonErrorMessage(response, fallbackMessage) {
+      if (response.redirected) {
+        return "请求被跳转到了网页，请刷新页面后重试。";
+      }
+      if (response.status === 404) {
+        return "接口地址不存在，请刷新页面后重试。";
+      }
+      if (response.status >= 500) {
+        return "服务返回了异常网页，请稍后重试。";
+      }
+      return `${fallbackMessage || "请求失败"}：服务返回的不是数据，请刷新页面后重试。`;
+    }
+
+    function buildInvalidJsonMessage(response, fallbackMessage) {
+      if (response.status >= 500) {
+        return "服务返回数据异常，请稍后重试。";
+      }
+      return `${fallbackMessage || "请求失败"}：服务返回数据异常，请刷新页面后重试。`;
+    }
+
+    function setCode(code) {
+      currentCode = code || "";
+      codeButton.textContent = currentCode || "未识别";
+      codeButton.disabled = !currentCode;
+      codeButton.classList.toggle("muted", !currentCode);
+      codePanel.classList.toggle("copyable", Boolean(currentCode));
+      copyHint.textContent = currentCode ? "点击卡片复制验证码" : "收取邮件后自动识别验证码";
+    }
+
+    function setMailList(mails) {
+      mailList.innerHTML = "";
+      if (!mails.length) {
+        mailList.className = "empty";
+        mailList.textContent = "暂无邮件";
+        return;
+      }
+      mailList.className = "items";
+      mails.forEach((mail, index) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = `mail-item ${index === 0 ? "active" : ""}`;
+        item.innerHTML = `
+          <span class="mail-account">${escapeHtml(mail.account || "")}</span>
+          <strong>${escapeHtml(mail.subject || "无主题")}</strong>
+          <small>${escapeHtml(mail.date || "")}</small>
+        `;
+        item.addEventListener("click", () => {
+          document.querySelectorAll(".mail-item").forEach((node) => node.classList.remove("active"));
+          item.classList.add("active");
+          setCode(mail.verification_code || "");
+          setMailDetail(mail);
+        });
+        mailList.appendChild(item);
+      });
+    }
+
+    function setMailDetail(mail) {
+      currentMail = mail;
+      currentView = mail && mail.html_body ? "html" : "text";
+      isTranslated = false;
+      if (!mail) {
+        mailTitle.textContent = "邮件详情";
+        mailMeta.textContent = "选择一封邮件查看发件人、时间和正文。";
+        mailBody.textContent = "";
+        mailBody.hidden = false;
+        htmlPreview.hidden = true;
+        htmlPreview.srcdoc = "";
+        updateViewButtons(false);
+        updateTranslateButton();
+        return;
+      }
+      renderMailDetail(mail);
+    }
+
+    function renderMailDetail(mail) {
+      const hasHtml = Boolean(mail.html_body);
+      if (currentView === "html" && !hasHtml) {
+        currentView = "text";
+      }
+
+      const translatedTitle = mail.translated_subject || mail.subject || "无主题";
+      const translatedBody = mail.translated_body || mail.body || "";
+      const isHtmlView = currentView === "html";
+
+      const htmlTitle = isTranslated ? (mail.translated_subject || mail.subject || "无主题") : (mail.subject || "无主题");
+      mailTitle.textContent = isHtmlView ? htmlTitle : (isTranslated ? translatedTitle : (mail.subject || "无主题"));
+      mailMeta.textContent = [
+        mail.account,
+        mail.sender,
+        mail.date,
+        isHtmlView ? (isTranslated ? "HTML 中文翻译" : "HTML 原文") : (isTranslated ? "中文翻译" : "")
+      ].filter(Boolean).join(" · ");
+
+      mailBody.hidden = isHtmlView;
+      htmlPreview.hidden = !isHtmlView;
+      if (isHtmlView) {
+        mailBody.textContent = "";
+        htmlPreview.srcdoc = buildHtmlPreview(mail, isTranslated);
+      } else {
+        htmlPreview.srcdoc = "";
+        mailBody.textContent = isTranslated ? translatedBody : (mail.body || "");
+      }
+
+      updateViewButtons(hasHtml);
+      updateTranslateButton();
+    }
+
+    function updateViewButtons(hasHtml) {
+      textViewButton.disabled = !currentMail;
+      htmlViewButton.disabled = !currentMail || !hasHtml;
+      textViewButton.classList.toggle("is-active", currentView === "text");
+      htmlViewButton.classList.toggle("is-active", currentView === "html");
+    }
+
+    function updateTranslateButton() {
+      translateButton.disabled = !currentMail || isTranslating || (currentView === "html" && !currentMail.html_body);
+      translateButton.textContent = isTranslating ? "翻译中..." : (isTranslated ? "原文" : "翻译");
+      translateButton.classList.toggle("is-original", isTranslated);
+    }
+
+    async function translateHtmlMail(mail) {
+      if (mail.translated_html_body) {
+        isTranslated = true;
+        renderMailDetail(mail);
+        setStatus("已显示 HTML 中文翻译");
+        return;
+      }
+
+      const parsed = extractHtmlTextNodes(mail.html_body || "");
+      if (!parsed.texts.length) {
+        setStatus("HTML 原文里没有可翻译文本");
+        return;
+      }
+
+      isTranslating = true;
+      updateTranslateButton();
+      setStatus("正在翻译 HTML 原文");
+      try {
+        const [titlePayload, textResponse] = await Promise.all([
+          translateSubject(mail.subject || ""),
+          fetch("/api/translate-texts", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({texts: parsed.texts})
+          })
+        ]);
+        const textPayload = await readJsonResponse(textResponse, "HTML 翻译失败");
+        if (!titlePayload.ok) {
+          throw new Error(titlePayload.message || "标题翻译失败");
+        }
+        if (!textPayload.ok) {
+          throw new Error(textPayload.message || "HTML 翻译失败");
+        }
+
+        mail.translated_subject = titlePayload.subject || mail.subject || "";
+        mail.translated_html_body = applyHtmlTextTranslations(parsed.document, parsed.nodes, textPayload.texts || []);
+        isTranslated = true;
+        renderMailDetail(mail);
+        setStatus("已翻译 HTML 原文");
+      } catch (error) {
+        setStatus(error.message || "HTML 翻译失败");
+      } finally {
+        isTranslating = false;
+        updateTranslateButton();
+      }
+    }
+
+    async function translateSubject(subject) {
+      if (!subject.trim()) {
+        return {ok: true, subject: ""};
+      }
+      const response = await fetch("/api/translate", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({subject, body: ""})
+      });
+      return readJsonResponse(response, "标题翻译失败");
+    }
+
+    function buildHtmlPreview(mail, translated = false) {
+      const sourceHtml = translated && mail.translated_html_body ? mail.translated_html_body : (mail.html_body || "");
+      const html = resolveInlineAssets(sourceHtml, mail.inline_assets || {});
+      const head = `
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <base target="_blank">
+        <style>
+          html, body { margin: 0; min-height: 100%; background: transparent; }
+          body { padding: 18px; color: #111827; font-family: -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "PingFang SC", sans-serif; overflow-wrap: anywhere; }
+          img, video { max-width: 100%; height: auto; }
+          table { max-width: 100%; }
+        </style>
+      `;
+
+      if (/<html[\s>]/i.test(html)) {
+        if (/<head[\s>]/i.test(html)) {
+          return html.replace(/<head([^>]*)>/i, `<head$1>${head}`);
+        }
+        return html.replace(/<html([^>]*)>/i, `<html$1><head>${head}</head>`);
+      }
+
+      return `<!doctype html><html lang="zh-CN"><head>${head}</head><body>${html}</body></html>`;
+    }
+
+    function extractHtmlTextNodes(html) {
+      const documentObject = new DOMParser().parseFromString(html || "", "text/html");
+      documentObject.querySelectorAll("script, style, noscript, template").forEach((node) => node.remove());
+      const walker = documentObject.createTreeWalker(documentObject.body || documentObject, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      const texts = [];
+      let node = walker.nextNode();
+      while (node) {
+        const text = node.nodeValue || "";
+        if (text.trim()) {
+          nodes.push(node);
+          texts.push(text);
+        }
+        node = walker.nextNode();
+      }
+      return {document: documentObject, nodes, texts};
+    }
+
+    function applyHtmlTextTranslations(documentObject, nodes, translations) {
+      nodes.forEach((node, index) => {
+        if (translations[index]) {
+          node.nodeValue = preserveEdgeWhitespace(node.nodeValue || "", translations[index]);
+        }
+      });
+      return documentObject.documentElement.outerHTML;
+    }
+
+    function preserveEdgeWhitespace(original, translated) {
+      const leading = original.match(/^\s*/)?.[0] || "";
+      const trailing = original.match(/\s*$/)?.[0] || "";
+      return `${leading}${String(translated).trim()}${trailing}`;
+    }
+
+    function resolveInlineAssets(html, assets) {
+      const assetMap = buildAssetMap(assets);
+      return String(html)
+        .replace(/\b(src|href|background)=(["'])(.*?)\2/gi, (match, attr, quote, url) => {
+          const resolved = assetMap[normalizeAssetKey(url)];
+          return resolved ? `${attr}=${quote}${resolved}${quote}` : match;
+        })
+        .replace(/\b(src|href|background)=([^\s"'<>]+)/gi, (match, attr, url) => {
+          const resolved = assetMap[normalizeAssetKey(url)];
+          return resolved ? `${attr}="${resolved}"` : match;
+        })
+        .replace(/url\((["']?)(cid:[^)'" ]+)\1\)/gi, (match, quote, url) => {
+          const resolved = assetMap[normalizeAssetKey(url)];
+          return resolved ? `url(${quote}${resolved}${quote})` : match;
+        });
+    }
+
+    function buildAssetMap(assets) {
+      const entries = Array.isArray(assets) ? assets : Object.entries(assets || {});
+      return entries.reduce((map, [key, value]) => {
+        const normalized = normalizeAssetKey(key);
+        if (normalized && value) {
+          map[normalized] = value;
+          map[`cid:${normalized}`] = value;
+        }
+        return map;
+      }, {});
+    }
+
+    function normalizeAssetKey(value) {
+      const normalized = String(value || "")
+        .trim()
+        .replace(/^cid:/i, "")
+        .replace(/^<|>$/g, "");
+      try {
+        return decodeURIComponent(normalized);
+      } catch (error) {
+        return normalized;
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+      }[char]));
+    }
+  </script>
+  <script src="/static/admin-console.js?v=20260711-hme1"></script>
+</body>
+</html>

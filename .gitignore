@@ -1,0 +1,37 @@
+# Python 虚拟环境、字节码与测试缓存
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# 运行日志
+*.log
+
+# 本地环境变量；保留可公开的示例
+.env
+.env.*
+!.env.example
+
+# iCloud 账户与邮箱查询凭据
+accounts.json
+.mailbox_key_secret
+mailbox_keys*.json
+mailbox_keys*.txt
+
+# 运行时数据、审计数据与历史副本
+data/
+cleanup-audits/
+7/
+
+# 编辑器与操作系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

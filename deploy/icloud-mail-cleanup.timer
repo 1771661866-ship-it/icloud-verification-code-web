@@ -1,0 +1,11 @@
+[Unit]
+Description=每周运行 iCloud 临时邮件清理任务
+
+[Timer]
+OnCalendar=Sun *-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=icloud-mail-cleanup.service
+
+[Install]
+WantedBy=timers.target

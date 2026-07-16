@@ -1,0 +1,9 @@
+{
+  "accounts": [
+    {
+      "label": "主账号",
+      "email": "your-name@icloud.com",
+      "app_password": "xxxx-xxxx-xxxx-xxxx"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>磨砂玻璃卡片预览</title>
+  <link rel="stylesheet" href="static/app.css">
+  <style>
+    /* 仅预览用：背后的彩色光斑，用来展示磨砂玻璃的透色效果 */
+    .preview-blobs { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+    .preview-blobs span { position: absolute; border-radius: 50%; filter: blur(8px); opacity: 0.9; }
+    .b1 { width: 280px; height: 280px; left: 6%; top: 38%; background: radial-gradient(circle at 30% 30%, #ff9a4d, #f4622f); }
+    .b2 { width: 240px; height: 240px; left: 24%; top: 2%; background: radial-gradient(circle at 30% 30%, #6fb3ff, #2f7bf4); }
+    .b3 { width: 360px; height: 360px; right: 4%; top: 0%; background: radial-gradient(circle at 30% 30%, #3fe39a, #16b6c8); }
+    .b4 { width: 220px; height: 220px; right: 18%; bottom: -6%; background: radial-gradient(circle at 30% 30%, #b388ff, #7c4dff); }
+  </style>
+</head>
+<body>
+  <div class="preview-blobs" aria-hidden="true">
+    <span class="b1"></span>
+    <span class="b2"></span>
+    <span class="b3"></span>
+    <span class="b4"></span>
+  </div>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">iCloud 隐私邮箱</p>
+        <h1>验证码收件台</h1>
+        <p class="sub">磨砂玻璃质感预览 · 仅本地查看</p>
+      </div>
+      <div class="status">预览</div>
+    </section>
+
+    <!-- 已识别验证码状态 -->
+    <section class="code-panel">
+      <span class="glass-texture" aria-hidden="true"></span>
+      <span class="label">识别验证码</span>
+      <button class="code" type="button">836142</button>
+      <span class="hint">点击验证码复制</span>
+    </section>
+
+    <!-- 未识别状态 -->
+    <section class="code-panel">
+      <span class="glass-texture" aria-hidden="true"></span>
+      <span class="label">识别验证码</span>
+      <button class="code muted" type="button" disabled>未识别</button>
+      <span class="hint">收取邮件后自动识别验证码</span>
+    </section>
+  </main>
+</body>
+</html>
